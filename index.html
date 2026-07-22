@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>برج الشركة الرقمي — نظام إدارة الشركة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@500;700;800&family=Tajawal:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#03070D; min-height:100vh; }
+  .font-display { font-family:'IBM Plex Sans Arabic',sans-serif; }
+  .font-body { font-family:'Tajawal',sans-serif; }
+  .font-mono { font-family:'JetBrains Mono',monospace; }
+  button { cursor:pointer; font-family:inherit; background:none; border:none; }
+  textarea { font-family:'Tajawal',sans-serif; }
+  @keyframes sceneIn { from { opacity:0; transform:translateY(18px) scale(.985); filter:blur(6px);} to { opacity:1; transform:none; filter:none;} }
+  @keyframes nodePulse { 0%,100%{opacity:.3;} 50%{opacity:1;} }
+  @keyframes scanPulse { 0%,100%{opacity:.2;} 50%{opacity:1;} }
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important; transition:none!important;} }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-thumb { background:#0E5C6B; border-radius:3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useCallback } = React;
+
+// ─── الاتصال بقاعدة البيانات ─────────────────────────────────
+const SB_URL = "https://ssxcismzapnptorxwrne.supabase.co";
+const SB_KEY = "sb_publishable_xmUmNEJRWa1Vd0L1Vo_VqQ_sC2Q3SS9";
+
+async function db(path, opts = {}) {
+  const res = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    ...opts,
+    headers: {
+      apikey: SB_KEY,
+      Authorization: `Bearer ${SB_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: opts.prefer || "return=representation",
+      ...(opts.headers || {}),
+    },
+  });
+  if (!res.ok) throw new Error(`DB ${res.status}: ${await res.text()}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+const logActivity = (partner_id, action, detail) =>
+  db("activity_log", { method:"POST", body:JSON.stringify({partner_id,action,detail}), prefer:"return=minimal" }).catch(()=>{});
+
+// ─── الهوية المعتمدة ─────────────────────────────────────────
+const T = {
+  void:"#03070D", deep:"#050B14", navy:"#0B1B33",
+  surface:"#0B1A30", surfaceLight:"#112542",
+  teal:"#0E5C6B", emerald:"#17B893", mist:"#93A7BE",
+  signal:"#E8734A", textHi:"#F3F7F6",
+  hairline:"rgba(255,255,255,0.07)",
+  emeraldDim:"rgba(23,184,147,0.30)",
+  glass:"rgba(11,27,51,0.60)",
+};
+const SCENES = {
+  portal:"scenes/scene-tower.jpg",
+  boardroom:"scenes/scene-boardroom.jpg",
+  desk:"scenes/scene-office.jpg",
+  vault:"scenes/scene-elevators.jpg",
+  control:"https://d8j0ntlcm91z4.cloudfront.net/user_3CSHkN7CYE9wQpOM74Ho0rIlp3t/hf_20260722_165015_7a28e020-9444-422b-bf51-ca3086f5e133.png",
+};
+const DOMAIN_COLOR = {
+  strategy:"#17B893", tech:"#0E5C6B", finance:"#E8734A", team:"#93A7BE",
+};
+const VOTE_META = {
+  agree:{label:"موافق",color:"#17B893"},
+  object:{label:"معترض",color:"#E8734A"},
+  pending:{label:"بانتظار",color:"#93A7BE"},
+};
+const TYPE_AR = { financial:"مالي", technical:"تقني", bd:"تطوير أعمال", governance:"حوكمة" };
+const glassPanel = {
+  background:T.glass,
+  backdropFilter:"blur(22px)", WebkitBackdropFilter:"blur(22px)",
+  border:`1px solid ${T.hairline}`,
+  boxShadow:"0 30px 80px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.05)",
+};
+
+function SceneBackdrop({ scene }) {
+  const [imgOk, setImgOk] = useState(true);
+  useEffect(() => setImgOk(true), [scene]);
+  return (
+    <div style={{position:"fixed",inset:0,overflow:"hidden",background:T.void,zIndex:0}}>
+      {imgOk && <img key={scene} src={SCENES[scene]} alt="" onError={()=>setImgOk(false)}
+        style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",opacity:.30,animation:"sceneIn 1.4s ease both"}} />}
+      <div style={{position:"absolute",inset:0,background:`radial-gradient(ellipse 90% 60% at 50% 0%, ${T.navy}CC 0%, transparent 60%), linear-gradient(180deg, ${T.void}D9, ${T.deep}B3 50%, ${T.void}E6)`}} />
+      <div style={{position:"absolute",inset:0,background:"radial-gradient(circle at 50% 45%, transparent 35%, rgba(3,7,13,0.85) 100%)"}} />
+    </div>
+  );
+}
+
+// ─── البوابة ─────────────────────────────────────────────────
+function Portal({ partners, onAuthenticated }) {
+  const [selected, setSelected] = useState(null);
+  const [pin, setPin] = useState([]);
+  const [phase, setPhase] = useState("idle");
+
+  const press = (d) => {
+    if (!selected || phase==="verifying" || phase==="granted" || pin.length>=4) return;
+    const next=[...pin,d]; setPin(next);
+    if (next.length===4) {
+      setPhase("verifying");
+      setTimeout(()=>{
+        if (next.join("")===selected.pin_code) {
+          setPhase("granted");
+          logActivity(selected.id,"login","دخول عبر البوابة");
+          setTimeout(()=>onAuthenticated(selected),1000);
+        } else {
+          setPhase("denied");
+          setTimeout(()=>{setPin([]);setPhase("idle");},1200);
+        }
+      },1100);
+    }
+  };
+
+  return (
+    <div style={{position:"relative",zIndex:10,minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"40px 16px",animation:"sceneIn 1.6s cubic-bezier(.16,1,.3,1) both"}}>
+      <div style={{...glassPanel,width:"100%",maxWidth:430,borderRadius:26,overflow:"hidden"}}>
+        <div style={{position:"relative",padding:"36px 32px 26px",textAlign:"center",borderBottom:`1px solid ${T.hairline}`}}>
+          <div style={{position:"absolute",insetInline:0,top:0,height:1,background:`linear-gradient(90deg,transparent,${T.emerald},transparent)`,animation:phase==="verifying"?"scanPulse .7s ease-in-out infinite":"none"}} />
+          <div className="font-mono" style={{fontSize:10,letterSpacing:"0.3em",color:T.emerald,opacity:.8,marginBottom:12}}>نظام إدارة الشركة // بوابة الدخول الآمن</div>
+          <h1 className="font-display" style={{fontSize:28,fontWeight:800,color:T.textHi}}>برج الشركة الرقمي</h1>
+          <p className="font-mono" style={{fontSize:11,marginTop:9,letterSpacing:".05em",color:phase==="granted"?T.emerald:phase==="denied"?T.signal:T.mist}}>
+            {phase==="idle" && (selected?"أدخل رمز الدخول المكوّن من 4 أرقام":"اختر ملفك الشخصي للتعريف")}
+            {phase==="verifying" && "جارٍ التحقق من الهوية…"}
+            {phase==="granted" && `تم منح الدخول — أهلاً ${selected?.full_name}`}
+            {phase==="denied" && "رمز غير صحيح — حاول مجدداً"}
+          </p>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12,padding:"24px 26px"}}>
+          {partners.map((p)=>{
+            const active=selected?.id===p.id;
+            return (
+              <button key={p.id} onClick={()=>{setSelected(p);setPin([]);setPhase("idle");}} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:8}}>
+                <div className="font-display" style={{width:54,height:54,borderRadius:16,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:700,
+                  background:active?T.emerald:"rgba(23,184,147,0.06)",color:active?T.void:T.emerald,
+                  border:`1px solid ${active?T.emerald:T.hairline}`,boxShadow:active?`0 0 28px ${T.emeraldDim}`:"none",
+                  transform:active?"translateY(-3px)":"none",transition:"all .4s cubic-bezier(.16,1,.3,1)"}}>{p.initials}</div>
+                <div style={{textAlign:"center"}}>
+                  <div className="font-body" style={{fontSize:11,fontWeight:700,color:active?T.textHi:T.mist}}>{p.full_name}</div>
+                  <div className="font-body" style={{fontSize:8.5,lineHeight:1.3,marginTop:2,color:T.mist,opacity:.7}}>{p.role_title}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div dir="ltr" style={{display:"flex",justifyContent:"center",gap:16,paddingBottom:18}}>
+          {[0,1,2,3].map((i)=>(
+            <div key={i} style={{width:14,height:14,transform:"rotate(45deg)",borderRadius:4,
+              background:pin.length>i?(phase==="denied"?T.signal:T.emerald):"transparent",
+              border:`1.5px solid ${pin.length>i?(phase==="denied"?T.signal:T.emerald):"rgba(23,184,147,.3)"}`,
+              boxShadow:pin.length>i?`0 0 12px ${T.emeraldDim}`:"none",transition:"all .3s ease"}} />
+          ))}
+        </div>
+        <div dir="ltr" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,padding:"6px 40px 34px"}}>
+          {[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map((k,i)=>(
+            <button key={i} disabled={k===""||!selected}
+              onClick={()=>(k==="⌫"?setPin(pin.slice(0,-1)):press(k))}
+              className="font-mono"
+              style={{height:48,borderRadius:12,fontSize:16,color:T.textHi,background:"rgba(23,184,147,0.04)",
+                border:`1px solid ${T.hairline}`,visibility:k===""?"hidden":"visible",
+                opacity:(k===""||!selected)?.3:1,transition:"all .25s ease"}}
+              onMouseEnter={(e)=>e.currentTarget.style.borderColor=T.emerald}
+              onMouseLeave={(e)=>e.currentTarget.style.borderColor=T.hairline}
+            >{k}</button>
+          ))}
+        </div>
+        <div className="font-mono" style={{textAlign:"center",fontSize:9,letterSpacing:".2em",paddingBottom:24,color:T.mist,opacity:.5}}>
+          اتصال مشفّر بقاعدة البيانات // متوافق مع نظام حماية البيانات الشخصية
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── دائرة الإجماع ───────────────────────────────────────────
+function ConsensusRing({ partners, votesMap }) {
+  const positions=[{x:130,y:28},{x:232,y:130},{x:130,y:232},{x:28,y:130}];
+  const vals=partners.map((p)=>votesMap[p.id]||"pending");
+  const agree=vals.filter((v)=>v==="agree").length;
+  const object=vals.filter((v)=>v==="object").length;
+  const status =
+    agree===4 ? {chip:"إجماع",desc:"أُقرّ — لا اعتراضات",c:T.emerald} :
+    object>0 && agree===object && agree+object===4 ? {chip:`تعادل ${agree}-${object}`,desc:"يُطبَّق الترجيح المجالي ثم تبريد 48 ساعة",c:T.signal} :
+    object>0 ? {chip:`انقسام ${agree}–${object}`,desc:"الاعتراض مُسبَّب ومسجَّل",c:T.signal} :
+    {chip:"جلسة جارية",desc:`وصلت ${agree}/4 من الأصوات`,c:T.emerald};
+
+  return (
+    <div style={{position:"relative",width:260,height:260,margin:"0 auto",animation:"sceneIn 1s .2s cubic-bezier(.16,1,.3,1) both"}}>
+      <svg viewBox="0 0 260 260" style={{width:"100%",height:"100%",overflow:"visible"}}>
+        <circle cx="130" cy="130" r="102" fill="none" stroke={T.emeraldDim} strokeWidth="1" strokeDasharray="2 6" />
+        {positions.map((a,i)=>positions.slice(i+1).map((b,j)=>{
+          const va=votesMap[partners[i].id]||"pending";
+          const vb=votesMap[partners[i+1+j].id]||"pending";
+          const aligned=va!=="pending"&&va===vb;
+          const conflict=va!=="pending"&&vb!=="pending"&&va!==vb;
+          return <line key={`${i}-${j}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+            stroke={aligned?T.emerald:conflict?T.signal:"rgba(147,167,190,0.15)"}
+            strokeWidth={aligned||conflict?1.6:1}
+            strokeDasharray={conflict?"5 5":"none"} opacity={aligned||conflict?.75:.5} />;
+        }))}
+        {partners.map((p,i)=>{
+          const pos=positions[i];
+          const meta=VOTE_META[votesMap[p.id]||"pending"];
+          return (
+            <g key={p.id}>
+              <circle cx={pos.x} cy={pos.y} r="24" fill="none" stroke={meta.color} strokeWidth="1.5"
+                style={(votesMap[p.id]||"pending")==="pending"?{animation:"nodePulse 2.4s ease-in-out infinite"}:{}} />
+              <circle cx={pos.x} cy={pos.y} r="19" fill={T.deep} stroke={meta.color} strokeWidth="1.5" />
+              <text x={pos.x} y={pos.y+4} textAnchor="middle" fontSize="11" fontFamily="'IBM Plex Sans Arabic',sans-serif" fontWeight="700" fill={T.textHi}>{p.initials}</text>
+              <text x={pos.x} y={pos.y+(pos.y<130?42:pos.y>130?-32:42)} textAnchor="middle" fontSize="9" fontFamily="'Tajawal',sans-serif" fill={meta.color}>{meta.label}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div style={{position:"absolute",inset:0,margin:"auto",width:112,height:112,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",textAlign:"center",pointerEvents:"none"}}>
+        <span className="font-body" style={{fontSize:10,fontWeight:700,padding:"4px 10px",borderRadius:99,marginBottom:6,color:T.void,background:status.c}}>{status.chip}</span>
+        <span className="font-body" style={{fontSize:9.5,lineHeight:1.5,color:T.mist}}>{status.desc}</span>
+      </div>
+    </div>
+  );
+}
+
+// ─── قاعة الاجتماعات ─────────────────────────────────────────
+function Boardroom({ partners, me, decisions, refresh }) {
+  const [activeId,setActiveId]=useState(decisions[0]?.id);
+  const [objecting,setObjecting]=useState(false);
+  const [reason,setReason]=useState("");
+  const [busy,setBusy]=useState(false);
+  const topic=decisions.find((d)=>d.id===activeId)||decisions[0];
+  if(!topic) return <div className="font-body" style={{textAlign:"center",padding:"64px 0",color:T.mist}}>لا توجد قرارات مطروحة حالياً</div>;
+
+  const votesMap={}; (topic.votes||[]).forEach((v)=>votesMap[v.partner_id]=v.vote);
+  const myVote=votesMap[me.id];
+
+  const cast=async(vote,reasoning=null)=>{
+    setBusy(true);
+    try{
+      await db(`votes?on_conflict=decision_id,partner_id`,{
+        method:"POST",prefer:"resolution=merge-duplicates,return=minimal",
+        body:JSON.stringify({decision_id:topic.id,partner_id:me.id,vote,reasoning}),
+      });
+      const after={...votesMap,[me.id]:vote};
+      const total=Object.keys(after).length;
+      const agrees=Object.values(after).filter((v)=>v==="agree").length;
+      if(total===4&&agrees===4&&topic.status==="open"){
+        await db(`decisions?id=eq.${topic.id}`,{
+          method:"PATCH",prefer:"return=minimal",
+          body:JSON.stringify({status:"approved",decided_via:"consent",closed_at:new Date().toISOString()}),
+        });
+      }
+      logActivity(me.id,"vote",`${VOTE_META[vote].label} — ${topic.title}`);
+      setObjecting(false);setReason("");
+      await refresh();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div style={{display:"grid",gridTemplateColumns:window.innerWidth>1024?"1.1fr 1fr":"1fr",gap:24}}>
+      <div style={{...glassPanel,borderRadius:26,padding:28}}>
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:4,color:T.emerald,opacity:.8}}>جلسة مباشرة — بيانات حيّة</div>
+        <h3 className="font-display" style={{fontSize:20,fontWeight:700,marginBottom:4,color:T.textHi}}>دائرة الإجماع</h3>
+        <p className="font-body" style={{fontSize:12,marginBottom:16,color:T.mist}}>{topic.title}</p>
+        <ConsensusRing partners={partners} votesMap={votesMap} />
+
+        {(topic.votes||[]).filter((v)=>v.vote==="object"&&v.reasoning).map((v)=>(
+          <div key={v.partner_id} className="font-body" style={{marginTop:16,borderRadius:12,padding:"12px 16px",fontSize:11,lineHeight:1.7,
+            background:"rgba(232,115,74,0.08)",border:"1px solid rgba(232,115,74,0.3)",color:T.textHi}}>
+            <span style={{fontWeight:700,color:T.signal}}>تسبيب اعتراض {partners.find((p)=>p.id===v.partner_id)?.full_name}: </span>{v.reasoning}
+          </div>
+        ))}
+
+        {!myVote && topic.status==="open" && !objecting && (
+          <div style={{display:"flex",gap:12,marginTop:20}}>
+            <button disabled={busy} onClick={()=>cast("agree")} className="font-body"
+              style={{flex:1,height:44,borderRadius:12,fontSize:13,fontWeight:700,opacity:busy?.4:1,
+                background:"rgba(23,184,147,0.12)",color:T.emerald,border:"1px solid rgba(23,184,147,0.4)"}}>موافق</button>
+            <button disabled={busy} onClick={()=>setObjecting(true)} className="font-body"
+              style={{flex:1,height:44,borderRadius:12,fontSize:13,fontWeight:700,opacity:busy?.4:1,
+                background:"rgba(232,115,74,0.12)",color:T.signal,border:"1px solid rgba(232,115,74,0.4)"}}>معترض — مع التسبيب</button>
+          </div>
+        )}
+        {objecting && (
+          <div style={{marginTop:20}}>
+            <textarea value={reason} onChange={(e)=>setReason(e.target.value)} rows={3}
+              placeholder="التسبيب إلزامي عند الاعتراض — اكتب سبب اعتراضك…"
+              style={{width:"100%",borderRadius:12,padding:12,fontSize:13,outline:"none",resize:"none",
+                background:"rgba(255,255,255,0.03)",border:"1px solid rgba(232,115,74,0.4)",color:T.textHi}} />
+            <div style={{display:"flex",gap:12,marginTop:10}}>
+              <button disabled={busy||reason.trim().length<10} onClick={()=>cast("object",reason.trim())}
+                className="font-body" style={{flex:1,height:40,borderRadius:12,fontSize:12,fontWeight:700,
+                  opacity:(busy||reason.trim().length<10)?.4:1,background:T.signal,color:T.void}}>تسجيل الاعتراض</button>
+              <button onClick={()=>{setObjecting(false);setReason("");}} className="font-body"
+                style={{padding:"0 20px",height:40,borderRadius:12,fontSize:12,color:T.mist,border:`1px solid ${T.hairline}`}}>إلغاء</button>
+            </div>
+            {reason.trim().length<10 && <div className="font-body" style={{fontSize:10,marginTop:8,color:T.mist}}>الحد الأدنى للتسبيب 10 أحرف — بروتوكول PRO-002</div>}
+          </div>
+        )}
+        {myVote && <div className="font-body" style={{marginTop:20,textAlign:"center",fontSize:11,fontWeight:700,padding:"12px 0",borderRadius:12,
+          color:VOTE_META[myVote].color,border:`1px dashed ${T.hairline}`}}>صوتك مسجَّل في قاعدة البيانات: {VOTE_META[myVote].label}</div>}
+      </div>
+
+      <div style={{...glassPanel,borderRadius:26,padding:28}}>
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:16,color:T.emerald,opacity:.8}}>جدول القرارات</div>
+        <div style={{display:"flex",flexDirection:"column",gap:12}}>
+          {decisions.map((d)=>{
+            const vm={};(d.votes||[]).forEach((v)=>vm[v.partner_id]=v.vote);
+            const voted=Object.keys(vm).length;
+            const agrees=Object.values(vm).filter((v)=>v==="agree").length;
+            const active=d.id===activeId;
+            return (
+              <button key={d.id} onClick={()=>{setActiveId(d.id);setObjecting(false);}}
+                style={{width:"100%",textAlign:"right",borderRadius:18,padding:16,
+                  background:active?"rgba(23,184,147,0.08)":"rgba(255,255,255,0.02)",
+                  border:`1px solid ${active?"rgba(23,184,147,0.5)":T.hairline}`,transition:"all .35s ease"}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
+                  <span className="font-body" style={{fontSize:10,fontWeight:700,color:T.emerald}}>{TYPE_AR[d.decision_type]||d.decision_type}</span>
+                  <span className="font-body" style={{fontSize:10,color:d.status==="approved"?T.emerald:voted<4?T.mist:T.signal}}>
+                    {d.status==="approved"?"أُقرّ ✓":voted<4?`صوّت ${voted}/4`:agrees===4?"إجماع":"انقسام"}
+                  </span>
+                </div>
+                <div className="font-body" style={{fontSize:13,color:T.textHi}}>{d.title}</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── مكتب السكرتير ───────────────────────────────────────────
+function SecretaryDesk({ partners, me, tasks, pact, pactSigs, refresh }) {
+  const [busy,setBusy]=useState(false);
+  const signedIds=pactSigs.map((s)=>s.partner_id);
+  const iSigned=signedIds.includes(me.id);
+  const remaining=partners.filter((p)=>!signedIds.includes(p.id));
+
+  const toggleTask=async(t)=>{
+    await db(`tasks?id=eq.${t.id}`,{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({is_done:!t.is_done})});
+    refresh();
+  };
+  const signPact=async()=>{
+    setBusy(true);
+    try{
+      await db("signatures",{method:"POST",prefer:"return=minimal",body:JSON.stringify({document_id:pact.id,partner_id:me.id})});
+      if(remaining.length===1){
+        await db(`documents?id=eq.${pact.id}`,{method:"PATCH",prefer:"return=minimal",body:JSON.stringify({status_note:"موقّع · 4/4 — مكتمل"})});
+      }
+      logActivity(me.id,"sign","توقيع ميثاق المؤسسين");
+      await refresh();
+    } finally { setBusy(false); }
+  };
+
+  const myColor = DOMAIN_COLOR[me.domain] || T.emerald;
+  const myTasks = [...tasks].sort((a,b)=>(a.assigned_to===me.id?-1:1)-(b.assigned_to===me.id?-1:1));
+  const myOpenCount = tasks.filter((t)=>t.assigned_to===me.id && !t.is_done).length;
+
+  return (
+    <div style={{display:"grid",gridTemplateColumns:window.innerWidth>1024?"1fr 1.1fr":"1fr",gap:24}}>
+      <div style={{...glassPanel,borderRadius:26,padding:28}}>
+        <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:20,paddingBottom:18,borderBottom:`1px solid ${T.hairline}`}}>
+          <div className="font-display" style={{width:52,height:52,borderRadius:16,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,fontWeight:800,background:myColor,color:T.void,boxShadow:`0 0 24px ${myColor}55`}}>{me.initials}</div>
+          <div>
+            <div className="font-display" style={{fontSize:16,fontWeight:800,color:T.textHi}}>مكتب {me.full_name}</div>
+            <div className="font-body" style={{fontSize:11,color:myColor}}>{me.role_title} · {myOpenCount} مهام مفتوحة</div>
+          </div>
+        </div>
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:16,color:T.emerald,opacity:.8}}>جدول اليوم التنفيذي — من قاعدة البيانات</div>
+        <div style={{display:"flex",flexDirection:"column",gap:12}}>
+          {myTasks.map((t)=>(
+            <button key={t.id} onClick={()=>toggleTask(t)}
+              style={{width:"100%",display:"flex",alignItems:"center",gap:16,borderRadius:12,padding:"12px 16px",textAlign:"right",
+                background:t.assigned_to===me.id?`${myColor}0F`:"rgba(255,255,255,0.02)",
+                border:`1px solid ${t.is_done?"rgba(23,184,147,0.35)":t.assigned_to===me.id?`${myColor}55`:T.hairline}`,
+                opacity:t.is_done?.6:1,transition:"all .3s ease"}}>
+              <span className="font-mono" dir="ltr" style={{fontSize:12,width:48,color:T.emerald}}>{t.task_time}</span>
+              <div style={{flex:1}}>
+                <div className="font-body" style={{fontSize:13,color:T.textHi,textDecoration:t.is_done?"line-through":"none"}}>{t.label}</div>
+                <div className="font-body" style={{fontSize:9.5,marginTop:2,color:T.mist}}>{t.tag} · {partners.find((p)=>p.id===t.assigned_to)?.full_name||""}</div>
+              </div>
+              <span style={{fontSize:14,color:t.is_done?T.emerald:T.mist}}>{t.is_done?"✓":"○"}</span>
+            </button>
+          ))}
+          {tasks.length===0 && <div className="font-body" style={{textAlign:"center",fontSize:12,padding:"24px 0",color:T.mist}}>لا مهام اليوم</div>}
+        </div>
+      </div>
+
+      <div style={{...glassPanel,borderRadius:26,padding:28,position:"relative",overflow:"hidden"}}>
+        <div style={{position:"absolute",top:-96,left:-96,width:256,height:256,borderRadius:"50%",
+          background:`radial-gradient(circle, ${T.emeraldDim}, transparent 65%)`,opacity:.35}} />
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:16,color:remaining.length?T.signal:T.emerald,opacity:.9}}>
+          {remaining.length?"بانتظار التوقيع":"مكتمل التوقيع"}
+        </div>
+        <h3 className="font-display" style={{fontSize:24,fontWeight:700,marginBottom:4,color:T.textHi}}>ميثاق المؤسسين</h3>
+        <p className="font-body" style={{fontSize:12,lineHeight:1.8,marginBottom:24,color:T.mist}}>
+          13 مادة — حوكمة مرحلة التحقق، سجلّ المساهمات، وبروتوكول التصويت ثلاثي الطبقات. يصبح ملزماً بالتوقيع الرقمي من الشركاء الأربعة. كل توقيع يُسجَّل بختم زمني في قاعدة البيانات.
+        </p>
+        <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:24}}>
+          {partners.map((p)=>{
+            const sig=pactSigs.find((s)=>s.partner_id===p.id);
+            return (
+              <div key={p.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",borderRadius:12,padding:"12px 16px",
+                background:"rgba(255,255,255,0.02)",border:`1px solid ${sig?"rgba(23,184,147,0.35)":T.hairline}`}}>
+                <span className="font-body" style={{fontSize:13,color:T.textHi}}>{p.full_name} <span style={{fontSize:10,color:T.mist}}>· {p.role_title}</span></span>
+                <span className="font-body" style={{fontSize:10,fontWeight:700,color:sig?T.emerald:T.signal}}>
+                  {sig?`وقّع ✓ ${new Date(sig.signed_at).toLocaleDateString("ar-SA")}`:"لم يوقّع"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        {!iSigned ? (
+          <button disabled={busy} onClick={signPact} className="font-display"
+            style={{width:"100%",height:48,borderRadius:12,fontWeight:700,fontSize:14,opacity:busy?.4:1,
+              background:T.emerald,color:T.void,boxShadow:`0 0 30px ${T.emeraldDim}`}}>
+            اعتماد توقيعي الرقمي — {me.full_name}
+          </button>
+        ) : (
+          <div className="font-body" style={{textAlign:"center",fontSize:11,fontWeight:700,padding:"12px 0",borderRadius:12,
+            color:remaining.length?T.mist:T.emerald,border:`1px dashed ${T.hairline}`}}>
+            {remaining.length?`توقيعك مسجَّل — بانتظار: ${remaining.map((p)=>p.full_name).join("، ")}`:"اكتمل التوقيع 4/4 — الميثاق نافذ ومؤرشف"}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── غرفة الوثائق ────────────────────────────────────────────
+function Vault({ documents, sigCounts }) {
+  const KIND_AR={protocol:"بروتوكول",decision:"قرار",pact:"ميثاق"};
+  return (
+    <div style={{...glassPanel,borderRadius:26,padding:28}}>
+      <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:4,color:T.emerald,opacity:.8}}>الأرشيف الآمن — بيانات حيّة</div>
+      <h3 className="font-display" style={{fontSize:20,fontWeight:700,marginBottom:20,color:T.textHi}}>القرارات والبروتوكولات المُقرّة</h3>
+      <div style={{display:"grid",gridTemplateColumns:window.innerWidth>768?"1fr 1fr":"1fr",gap:14}}>
+        {documents.map((d)=>(
+          <div key={d.ref_code} style={{borderRadius:18,padding:20,background:"rgba(255,255,255,0.02)",border:`1px solid ${T.hairline}`,transition:"all .35s ease"}}
+            onMouseEnter={(e)=>e.currentTarget.style.borderColor=T.emerald}
+            onMouseLeave={(e)=>e.currentTarget.style.borderColor=T.hairline}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+              <span className="font-mono" dir="ltr" style={{fontSize:10,letterSpacing:".15em",color:T.emerald}}>{d.ref_code}</span>
+              <span className="font-body" style={{fontSize:9,padding:"2px 8px",borderRadius:99,color:T.mist,border:`1px solid ${T.hairline}`}}>{KIND_AR[d.kind]||d.kind}</span>
+            </div>
+            <div className="font-body" style={{fontSize:13.5,marginBottom:6,color:T.textHi}}>{d.title}</div>
+            <div className="font-body" style={{fontSize:10,color:T.emerald}}>
+              🔒 {d.status_note}{d.requires_signatures?` · التوقيعات ${sigCounts[d.id]||0}/4`:""}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── غرفة التحكم — لوحة حيّة ───────────────────────────────────
+const ACTION_AR = { login:"دخول", vote:"تصويت", sign:"توقيع" };
+function ControlRoom({ partners, decisions, documents, signatures, log }) {
+  const openDecisions = decisions.filter((d)=>d.status==="open").length;
+  const pact = documents.find((d)=>d.ref_code==="PRO-003");
+  const pactSigs = pact ? signatures.filter((s)=>s.document_id===pact.id).length : 0;
+  const nameOf=(id)=>partners.find((p)=>p.id===id)?.full_name||id;
+
+  const stats=[
+    {label:"قرارات مفتوحة", value:openDecisions, color:openDecisions?T.signal:T.emerald},
+    {label:"توقيعات الميثاق", value:`${pactSigs}/4`, color:pactSigs===4?T.emerald:T.signal},
+    {label:"الشركاء النشطون", value:`${partners.length}/4`, color:T.emerald},
+    {label:"إجمالي الأحداث المسجّلة", value:log.length, color:T.teal},
+  ];
+
+  return (
+    <div style={{display:"grid",gridTemplateColumns:window.innerWidth>1024?"1fr 1.3fr":"1fr",gap:24}}>
+      <div style={{...glassPanel,borderRadius:26,padding:28}}>
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:16,color:T.emerald,opacity:.8}}>مؤشرات حيّة — تحديث كل 15 ثانية</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+          {stats.map((s,i)=>(
+            <div key={i} style={{borderRadius:16,padding:"16px 14px",background:"rgba(255,255,255,0.02)",border:`1px solid ${T.hairline}`}}>
+              <div className="font-display" style={{fontSize:26,fontWeight:800,color:s.color}}>{s.value}</div>
+              <div className="font-body" style={{fontSize:10,marginTop:4,color:T.mist}}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{...glassPanel,borderRadius:26,padding:28}}>
+        <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",marginBottom:16,color:T.emerald,opacity:.8}}>سجلّ النشاط المباشر</div>
+        <div style={{display:"flex",flexDirection:"column",gap:10,maxHeight:380,overflowY:"auto"}}>
+          {log.slice(0,20).map((e)=>(
+            <div key={e.id} style={{display:"flex",alignItems:"center",gap:12,borderRadius:12,padding:"10px 14px",background:"rgba(255,255,255,0.02)",border:`1px solid ${T.hairline}`}}>
+              <span style={{width:8,height:8,borderRadius:99,flexShrink:0,background:e.action==="sign"?T.emerald:e.action==="vote"?T.teal:T.mist}} />
+              <div style={{flex:1}}>
+                <span className="font-body" style={{fontSize:12,color:T.textHi,fontWeight:700}}>{nameOf(e.partner_id)}</span>
+                <span className="font-body" style={{fontSize:11,color:T.mist}}> — {ACTION_AR[e.action]||e.action}{e.detail?`: ${e.detail}`:""}</span>
+              </div>
+              <span className="font-mono" dir="ltr" style={{fontSize:9,color:T.mist,flexShrink:0}}>{new Date(e.created_at).toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"})}</span>
+            </div>
+          ))}
+          {log.length===0 && <div className="font-body" style={{textAlign:"center",fontSize:12,padding:"24px 0",color:T.mist}}>لا نشاط مسجَّل بعد</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── المركز التنفيذي ─────────────────────────────────────────
+function Hub({ me, partners }) {
+  const [tab,setTab]=useState("boardroom");
+  const [decisions,setDecisions]=useState([]);
+  const [tasks,setTasks]=useState([]);
+  const [documents,setDocuments]=useState([]);
+  const [signatures,setSignatures]=useState([]);
+  const [log,setLog]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [err,setErr]=useState(null);
+
+  const refresh=useCallback(async()=>{
+    try{
+      setErr(null);
+      const [dec,tsk,docs,sigs,activity]=await Promise.all([
+        db("decisions?select=*,votes(*)&order=created_at.asc"),
+        db("tasks?select=*&order=task_time.asc"),
+        db("documents?select=*&order=created_at.asc"),
+        db("signatures?select=*"),
+        db("activity_log?select=*&order=created_at.desc&limit=30"),
+      ]);
+      setDecisions(dec);setTasks(tsk);setDocuments(docs);setSignatures(sigs);setLog(activity);
+    }catch(e){setErr(e.message);}
+    finally{setLoading(false);}
+  },[]);
+
+  useEffect(()=>{refresh();const t=setInterval(refresh,15000);return()=>clearInterval(t);},[refresh]);
+
+  const pact=documents.find((d)=>d.ref_code==="PRO-003");
+  const pactSigs=pact?signatures.filter((s)=>s.document_id===pact.id):[];
+  const sigCounts={};signatures.forEach((s)=>sigCounts[s.document_id]=(sigCounts[s.document_id]||0)+1);
+
+  const NAV=[
+    {id:"boardroom",label:"قاعة الاجتماعات",hint:"القرارات والتصويت"},
+    {id:"desk",label:"مكتبي الشخصي",hint:"مهامي والتوقيعات"},
+    {id:"control",label:"غرفة التحكم",hint:"مؤشرات ونشاط حيّ"},
+    {id:"vault",label:"غرفة الوثائق",hint:"أرشيف المُقرّ"},
+  ];
+
+  return (
+    <React.Fragment>
+      <SceneBackdrop scene={tab} />
+      <div style={{position:"relative",zIndex:10,minHeight:"100vh",padding:"32px 16px",animation:"sceneIn 1.2s cubic-bezier(.16,1,.3,1) both"}}>
+        <div style={{maxWidth:1100,margin:"0 auto",display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:32,flexWrap:"wrap",gap:16}}>
+          <div>
+            <div className="font-mono" style={{fontSize:10,letterSpacing:".25em",color:T.emerald,opacity:.8}}>برج الشركة الرقمي // اختر وجهتك</div>
+            <h2 className="font-display" style={{fontSize:24,fontWeight:700,marginTop:4,color:T.textHi}}>أهلاً، {me.full_name}</h2>
+          </div>
+          <div style={{...glassPanel,display:"flex",alignItems:"center",gap:12,borderRadius:16,padding:"10px 16px"}}>
+            <div className="font-display" style={{width:36,height:36,borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:700,background:T.emerald,color:T.void}}>{me.initials}</div>
+            <div>
+              <div className="font-body" style={{fontSize:12,color:T.textHi}}>{me.full_name}</div>
+              <div className="font-body" style={{fontSize:9,color:T.mist}}>{me.role_title}</div>
+            </div>
+          </div>
+        </div>
+
+        <div style={{maxWidth:1100,margin:"0 auto",display:"flex",gap:12,marginBottom:32,overflowX:"auto",paddingBottom:4}}>
+          {NAV.map((n)=>{
+            const active=tab===n.id;
+            return (
+              <button key={n.id} onClick={()=>setTab(n.id)}
+                style={{...glassPanel,flexShrink:0,textAlign:"right",borderRadius:18,padding:"14px 20px",
+                  background:active?"rgba(23,184,147,0.10)":T.glass,
+                  border:`1px solid ${active?"rgba(23,184,147,0.5)":T.hairline}`,
+                  boxShadow:active?`0 0 34px ${T.emeraldDim}`:glassPanel.boxShadow,
+                  transition:"all .4s cubic-bezier(.16,1,.3,1)"}}>
+                <div className="font-display" style={{fontSize:14,fontWeight:700,color:active?T.textHi:T.mist}}>{n.label}</div>
+                <div className="font-body" style={{fontSize:9,marginTop:2,color:T.mist,opacity:.7}}>{n.hint}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div key={tab} style={{maxWidth:1100,margin:"0 auto",animation:"sceneIn .8s cubic-bezier(.16,1,.3,1) both"}}>
+          {err && <div className="font-body" style={{marginBottom:16,borderRadius:12,padding:"12px 16px",fontSize:12,
+            background:"rgba(232,115,74,0.1)",border:"1px solid rgba(232,115,74,0.4)",color:T.signal}}>تعذّر الاتصال بقاعدة البيانات: {err}</div>}
+          {loading ? (
+            <div className="font-mono" style={{textAlign:"center",padding:"80px 0",fontSize:12,color:T.emerald}}>جارٍ تحميل بيانات الشركة من قاعدة البيانات…</div>
+          ) : (
+            <React.Fragment>
+              {tab==="boardroom" && <Boardroom partners={partners} me={me} decisions={decisions} refresh={refresh} />}
+              {tab==="desk" && pact && <SecretaryDesk partners={partners} me={me} tasks={tasks} pact={pact} pactSigs={pactSigs} refresh={refresh} />}
+              {tab==="control" && <ControlRoom partners={partners} decisions={decisions} documents={documents} signatures={signatures} log={log} />}
+              {tab==="vault" && <Vault documents={documents} sigCounts={sigCounts} />}
+            </React.Fragment>
+          )}
+        </div>
+      </div>
+    </React.Fragment>
+  );
+}
+
+// ─── التطبيق ─────────────────────────────────────────────────
+function CompanyTowerApp() {
+  const [user,setUser]=useState(null);
+  const [partners,setPartners]=useState([]);
+  const [bootErr,setBootErr]=useState(null);
+
+  useEffect(()=>{
+    db("partners?select=*&order=id.asc")
+      .then((rows)=>{
+        const order=["ib","na","im","nz"];
+        setPartners(rows.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)));
+      })
+      .catch((e)=>setBootErr(e.message));
+  },[]);
+
+  return (
+    <div dir="rtl" className="font-body" style={{minHeight:"100vh",color:T.textHi}}>
+      {!user && <SceneBackdrop scene="portal" />}
+      {bootErr && (
+        <div style={{position:"relative",zIndex:10,minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:"0 24px"}}>
+          <div className="font-body" style={{...glassPanel,borderRadius:18,padding:24,textAlign:"center",fontSize:14,color:T.signal}}>
+            تعذّر الاتصال بقاعدة البيانات<br/><span style={{fontSize:11,color:T.mist}}>{bootErr}</span>
+          </div>
+        </div>
+      )}
+      {!bootErr && (!user
+        ? (partners.length ? <Portal partners={partners} onAuthenticated={setUser} />
+          : <div className="font-mono" style={{position:"relative",zIndex:10,minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,color:T.emerald}}>جارٍ الاتصال ببرج الشركة…</div>)
+        : <Hub me={user} partners={partners} />)}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<CompanyTowerApp />);
+</script>
+</body>
+</html>
